@@ -120,7 +120,8 @@ const nomesCategoria = {
     toner: 'Toner',
     cartucho: 'Cartucho',
     capinha: 'Capinha',
-    pelicula: 'Película'
+    pelicula: 'Película',
+    outros: 'Outros'
 };
 
 const nomesPagamento = {
@@ -494,58 +495,109 @@ buscaProduto.addEventListener('input', mostrarProdutos);
 
 // ===== LISTAS DE PRODUTOS NOS FORMULÁRIOS (VENDAS E ORÇAMENTOS) =====
 
-function atualizarSelectsProdutos() {
-    ['venda-produto', 'orcamento-produto'].forEach(function (idSelect) {
-        const select = document.getElementById(idSelect);
-        const selecionado = select.value;
+const categoriaItemVenda = document.getElementById('venda-categoria');
+const buscaItemVenda = document.getElementById('venda-busca-produto');
+const selectItemVenda = document.getElementById('venda-produto');
 
-        select.innerHTML = '';
-
-        if (produtos.length === 0) {
-            const opcaoVazia = document.createElement('option');
-            opcaoVazia.value = '';
-            opcaoVazia.textContent = 'Cadastre um produto primeiro';
-            select.appendChild(opcaoVazia);
-            return;
-        }
-
-        // No orçamento, a lista é filtrada pela categoria escolhida
-        const categoria = idSelect === 'orcamento-produto'
-            ? document.getElementById('orcamento-categoria').value
-            : 'todas';
-
-        // No orçamento, a lista também é filtrada pelo texto digitado na busca
-        const termo = idSelect === 'orcamento-produto'
-            ? document.getElementById('orcamento-busca-produto').value.trim().toLowerCase()
-            : '';
-
-        const lista = produtos.filter(function (produto) {
-            return (categoria === 'todas' || produto.categoria === categoria) &&
-                produto.nome.toLowerCase().includes(termo);
-        });
-
-        if (lista.length === 0) {
-            const opcaoVazia = document.createElement('option');
-            opcaoVazia.value = '';
-            opcaoVazia.textContent = 'Nenhum produto encontrado';
-            select.appendChild(opcaoVazia);
-            return;
-        }
-
-        lista.forEach(function (produto) {
-            const opcao = document.createElement('option');
-            opcao.value = produto.id;
-            opcao.textContent = produto.nome + ' - ' + moeda(produto.preco) + ' (estoque: ' + produto.estoque + ')';
-            select.appendChild(opcao);
-        });
-
-        if (selecionado) {
-            select.value = selecionado;
-            if (select.selectedIndex === -1) {
-                select.selectedIndex = 0;
-            }
+function atualizarItensVenda() {
+    const selecionado = selectItemVenda.value;
+    const categoria = categoriaItemVenda.value;
+    const termo = normalizarBusca(buscaItemVenda.value);
+    const categorias = new Map(Object.entries(nomesCategoria));
+    produtos.forEach(function (produto) {
+        const chave = produto.categoria || '';
+        if (!categorias.has(chave)) {
+            categorias.set(chave, chave || 'Sem categoria');
         }
     });
+    const ordenadas = [...categorias].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    categoriaItemVenda.replaceChildren(new Option('Todas as categorias', 'todas'));
+    for (const [chave, nome] of ordenadas) {
+        categoriaItemVenda.add(new Option(nome, chave));
+    }
+    categoriaItemVenda.value = categorias.has(categoria) ? categoria : 'todas';
+
+    const lista = produtos.filter(function (produto) {
+        return (categoriaItemVenda.value === 'todas' || categoriaItemVenda.value === (produto.categoria || '')) &&
+            normalizarBusca(produto.nome).includes(termo);
+    }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+    const mensagem = lista.length ? 'Selecione um item' : 'Nenhum item encontrado';
+    selectItemVenda.replaceChildren(new Option(mensagem, ''));
+    const grupos = new Map();
+    for (const produto of lista) {
+        const chave = produto.categoria || '';
+        if (!grupos.has(chave)) {
+            const grupo = document.createElement('optgroup');
+            grupo.label = categorias.get(chave);
+            grupos.set(chave, grupo);
+        }
+        grupos.get(chave).append(new Option(
+            produto.nome + ' - ' + moeda(produto.preco) + ' (estoque: ' + produto.estoque + ')',
+            produto.id
+        ));
+    }
+    for (const [chave] of ordenadas) {
+        if (grupos.has(chave)) selectItemVenda.append(grupos.get(chave));
+    }
+    selectItemVenda.value = lista.some(produto => String(produto.id) === selecionado)
+        ? selecionado
+        : lista.length === 1 ? String(lista[0].id) : '';
+}
+
+categoriaItemVenda.addEventListener('change', atualizarItensVenda);
+buscaItemVenda.addEventListener('input', atualizarItensVenda);
+
+function atualizarSelectsProdutos() {
+    atualizarItensVenda();
+    atualizarItensOrcamento();
+}
+
+function atualizarItensOrcamento() {
+    const select = document.getElementById('orcamento-produto');
+    const selecionado = select.value;
+
+    select.innerHTML = '';
+
+    if (produtos.length === 0) {
+        const opcaoVazia = document.createElement('option');
+        opcaoVazia.value = '';
+        opcaoVazia.textContent = 'Cadastre um produto primeiro';
+        select.appendChild(opcaoVazia);
+        return;
+    }
+
+    // No orçamento, a lista é filtrada pela categoria escolhida
+    const categoria = document.getElementById('orcamento-categoria').value;
+
+    // No orçamento, a lista também é filtrada pelo texto digitado na busca
+    const termo = document.getElementById('orcamento-busca-produto').value.trim().toLowerCase();
+
+    const lista = produtos.filter(function (produto) {
+        return (categoria === 'todas' || produto.categoria === categoria) &&
+            produto.nome.toLowerCase().includes(termo);
+    });
+
+    if (lista.length === 0) {
+        const opcaoVazia = document.createElement('option');
+        opcaoVazia.value = '';
+        opcaoVazia.textContent = 'Nenhum produto encontrado';
+        select.appendChild(opcaoVazia);
+        return;
+    }
+
+    lista.forEach(function (produto) {
+        const opcao = document.createElement('option');
+        opcao.value = produto.id;
+        opcao.textContent = produto.nome + ' - ' + moeda(produto.preco) + ' (estoque: ' + produto.estoque + ')';
+        select.appendChild(opcao);
+    });
+
+    if (selecionado) {
+        select.value = selecionado;
+        if (select.selectedIndex === -1) {
+            select.selectedIndex = 0;
+        }
+    }
 }
 
 
@@ -558,7 +610,7 @@ const filtroEstoque = document.getElementById('estoque-filtro');
 const buscaEstoque = document.getElementById('estoque-busca');
 const resultadosEstoque = document.getElementById('estoque-resultados');
 
-function normalizarBuscaEstoque(texto) {
+function normalizarBusca(texto) {
     return texto.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').trim();
 }
 
@@ -589,11 +641,11 @@ function mostrarEstoque() {
     document.getElementById('estoque-zerado').textContent = zerados;
 
     const filtro = filtroEstoque.value;
-    const busca = normalizarBuscaEstoque(buscaEstoque.value);
+    const busca = normalizarBusca(buscaEstoque.value);
 
     const lista = produtos.filter(function (produto) {
         const categoria = nomesCategoria[produto.categoria] || produto.categoria;
-        const texto = normalizarBuscaEstoque(produto.nome + ' ' + categoria);
+        const texto = normalizarBusca(produto.nome + ' ' + categoria);
         if (!texto.includes(busca)) return false;
 
         if (filtro === 'baixo') {
@@ -1289,7 +1341,10 @@ function atualizarCamposPrazo() {
 
 pagamentoVenda.addEventListener('change', atualizarCamposPrazo);
 formVenda.addEventListener('reset', function () {
-    queueMicrotask(atualizarCamposPrazo);
+    queueMicrotask(function () {
+        atualizarCamposPrazo();
+        atualizarItensVenda();
+    });
 });
 const tabelaVendas = document.querySelector('#tabela-vendas tbody');
 const tabelaCanceladas = document.querySelector('#tabela-canceladas tbody');
@@ -2497,12 +2552,12 @@ function preencherPrecoOrcamento() {
 }
 
 document.getElementById('orcamento-categoria').addEventListener('change', function () {
-    atualizarSelectsProdutos();
+    atualizarItensOrcamento();
     preencherPrecoOrcamento();
 });
 
 document.getElementById('orcamento-busca-produto').addEventListener('input', function () {
-    atualizarSelectsProdutos();
+    atualizarItensOrcamento();
     preencherPrecoOrcamento();
 });
 

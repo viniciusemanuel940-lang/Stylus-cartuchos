@@ -100,7 +100,19 @@
             </div>
 
             <div class="campo">
-                <label for="venda-produto">Produto</label>
+                <label for="venda-categoria">Categoria do item</label>
+                <select id="venda-categoria">
+                    <option value="todas">Todas as categorias</option>
+                </select>
+            </div>
+
+            <div class="campo">
+                <label for="venda-busca-produto">Buscar item</label>
+                <input type="search" id="venda-busca-produto" placeholder="Nome ou modelo do item">
+            </div>
+
+            <div class="campo campo-largo">
+                <label for="venda-produto">Item</label>
                 <select id="venda-produto"></select>
             </div>
 
@@ -115,7 +127,7 @@
                 <table id="tabela-venda-itens">
                     <thead>
                         <tr>
-                            <th>Produto</th>
+                            <th>Item</th>
                             <th>Qtd</th>
                             <th>Preço</th>
                             <th>Subtotal</th>
@@ -257,6 +269,7 @@
                     <option value="cartucho">Cartucho</option>
                     <option value="capinha">Capinha</option>
                     <option value="pelicula">Película</option>
+                    <option value="outros">Outros</option>
                 </select>
             </div>
 
@@ -286,6 +299,7 @@
                 <option value="cartucho">Cartucho</option>
                 <option value="capinha">Capinha</option>
                 <option value="pelicula">Película</option>
+                <option value="outros">Outros</option>
             </select>
         </div>
 
@@ -417,6 +431,7 @@
                         <option value="cartucho">Cartucho</option>
                         <option value="capinha">Capinha</option>
                         <option value="pelicula">Película</option>
+                        <option value="outros">Outros</option>
                     </select>
                 </div>
 
