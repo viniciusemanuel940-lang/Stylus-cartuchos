@@ -153,7 +153,7 @@ function perguntarPagamento(pergunta) {
     // Tira acentos e deixa minúsculo (assim "Débito" também funciona)
     const texto = resposta.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-    const escolhida = porNumero[texto] || (nomesPagamento[texto] ? texto : null);
+    const escolhida = porNumero[texto] || (Object.values(porNumero).includes(texto) ? texto : null);
 
     if (!escolhida) {
         alert('Forma de pagamento inválida. Digite 1, 2, 3 ou 4.');
@@ -201,7 +201,7 @@ function linhaInfo(rotulo, valor) {
 }
 
 // Abre a janela de impressao com o topo da Stylus Cartuchos
-function abrirImpressao(titulo, corpo) {
+function abrirImpressao(titulo, corpo, vias = []) {
     const estilo =
         'body{font-family:Arial,sans-serif;padding:32px;color:#1f2635;' +
         '-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
@@ -220,7 +220,19 @@ function abrirImpressao(titulo, corpo) {
         '.garantia{border:1px solid #ddd;border-left:4px solid #f8770d;padding:12px 16px;margin:16px 0;font-size:14px;line-height:1.5;}' +
         '.garantia h3{font-size:15px;margin-bottom:6px;}' +
         '.assinaturas{display:flex;gap:48px;margin-top:80px;}' +
-        '.assinaturas div{flex:1;border-top:1px solid #1f2635;text-align:center;padding-top:6px;font-size:14px;}';
+        '.assinaturas div{flex:1;border-top:1px solid #1f2635;text-align:center;padding-top:6px;font-size:14px;}' +
+        (vias.length ? '@page{size:A4 portrait;margin:10mm;}' +
+            'body{margin:0;padding:0;}' +
+            '.folha-venda{position:relative;width:190mm;height:275mm;margin:0 auto;overflow:hidden;}' +
+            '.vias-venda{position:absolute;inset:0 0 auto;display:flow-root;transform-origin:top left;font-size:12px;overflow-wrap:anywhere;}' +
+            '.via-venda .topo{border-bottom-width:2px;padding-bottom:5px;margin-bottom:8px;}' +
+            '.via-venda .topo h1{font-size:19px;margin:0;}' +
+            '.via-venda .topo p,.via-venda p{font-size:12px;margin:3px 0;}' +
+            '.via-venda h2{font-size:15px;margin:0 0 6px;}' +
+            '.via-venda table{margin:8px 0 5px;}' +
+            '.via-venda th,.via-venda td{padding:4px 6px;}' +
+            '.via-venda .total{font-size:13px;}' +
+            '.linha-corte{border:0;border-top:1px dashed #666;margin:12px 0;}' : '');
 
     const topo =
         '<div class="topo">' +
@@ -230,11 +242,19 @@ function abrirImpressao(titulo, corpo) {
         '<p>' + iconeZap() + 'WhatsApp: ' + esc(EMPRESA.telefone) + '</p>' +
         '</div>';
 
+    const conteudo = vias.length
+        ? '<main class="folha-venda"><div class="vias-venda">' +
+            vias.map(function (via) {
+                return '<section class="via-venda">' + topo + '<h2>' + esc(via) + '</h2>' + corpo + '</section>';
+            }).join('<hr class="linha-corte">') +
+            '</div></main>'
+        : topo + corpo;
+
     const html =
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">' +
         '<title>' + esc(titulo) + '</title>' +
         '<style>' + estilo + '</style></head><body>' +
-        topo + corpo +
+        conteudo +
         '</body></html>';
 
     const janela = window.open('', '_blank');
@@ -246,6 +266,14 @@ function abrirImpressao(titulo, corpo) {
 
     janela.document.write(html);
     janela.document.close();
+    if (vias.length) {
+        const folha = janela.document.querySelector('.folha-venda');
+        const comprovantes = janela.document.querySelector('.vias-venda');
+        const escala = Math.min(1, (folha.clientHeight - 1) / comprovantes.getBoundingClientRect().height);
+        if (escala < 1) {
+            comprovantes.style.transform = 'scale(' + escala + ')';
+        }
+    }
     janela.focus();
 
     setTimeout(function () {
@@ -265,11 +293,16 @@ function mostrarTela(nome) {
     });
 
     botoes.forEach(function (botao) {
-        botao.classList.remove('ativo');
+        const ativo = botao.dataset.tela === nome;
+        botao.classList.toggle('ativo', ativo);
+        if (ativo) {
+            botao.setAttribute('aria-current', 'page');
+        } else {
+            botao.removeAttribute('aria-current');
+        }
     });
 
     document.getElementById('tela-' + nome).classList.add('ativa');
-    document.querySelector('.menu-lateral button[data-tela="' + nome + '"]').classList.add('ativo');
 }
 
 botoes.forEach(function (botao) {
@@ -522,6 +555,12 @@ const ESTOQUE_BAIXO = 5;
 
 const tabelaEstoque = document.querySelector('#tabela-estoque tbody');
 const filtroEstoque = document.getElementById('estoque-filtro');
+const buscaEstoque = document.getElementById('estoque-busca');
+const resultadosEstoque = document.getElementById('estoque-resultados');
+
+function normalizarBuscaEstoque(texto) {
+    return texto.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').trim();
+}
 
 function situacaoEstoque(quantidade) {
     if (quantidade === 0) {
@@ -550,8 +589,13 @@ function mostrarEstoque() {
     document.getElementById('estoque-zerado').textContent = zerados;
 
     const filtro = filtroEstoque.value;
+    const busca = normalizarBuscaEstoque(buscaEstoque.value);
 
     const lista = produtos.filter(function (produto) {
+        const categoria = nomesCategoria[produto.categoria] || produto.categoria;
+        const texto = normalizarBuscaEstoque(produto.nome + ' ' + categoria);
+        if (!texto.includes(busca)) return false;
+
         if (filtro === 'baixo') {
             return produto.estoque > 0 && produto.estoque <= ESTOQUE_BAIXO;
         }
@@ -562,6 +606,9 @@ function mostrarEstoque() {
     });
 
     tabelaEstoque.innerHTML = '';
+    resultadosEstoque.textContent = lista.length === 1
+        ? '1 produto encontrado'
+        : lista.length + ' produtos encontrados';
 
     if (lista.length === 0) {
         tabelaEstoque.innerHTML = linhaVazia(5, 'Nenhum produto encontrado');
@@ -647,6 +694,7 @@ function ajustarEstoque(id) {
 }
 
 filtroEstoque.addEventListener('change', mostrarEstoque);
+buscaEstoque.addEventListener('input', mostrarEstoque);
 
 
 // ===== CLIENTES =====
@@ -656,6 +704,15 @@ let idEditandoCliente = null;
 const formCliente = document.getElementById('form-cliente');
 const tabelaClientes = document.querySelector('#tabela-clientes tbody');
 const buscaCliente = document.getElementById('busca-cliente');
+const campoCepCliente = document.getElementById('cliente-cep');
+const campoRuaCliente = document.getElementById('cliente-rua');
+const campoNumeroCliente = document.getElementById('cliente-numero');
+const campoBairroCliente = document.getElementById('cliente-bairro');
+
+campoCepCliente.addEventListener('input', function () {
+    const cep = campoCepCliente.value.replace(/\D/g, '').slice(0, 8);
+    campoCepCliente.value = cep.replace(/^(\d{5})(\d)/, '$1-$2');
+});
 
 aplicarMascaras('cliente-cpf', 'cliente-telefone', 'cliente-cnpj');
 
@@ -735,7 +792,10 @@ function editarCliente(id) {
     document.getElementById('cliente-cnpj').value = cliente.cnpj || '';
     document.getElementById('cliente-telefone').value = cliente.telefone || '';
     document.getElementById('cliente-email').value = cliente.email || '';
-    document.getElementById('cliente-endereco').value = cliente.endereco || '';
+    campoCepCliente.value = cliente.cep || '';
+    campoRuaCliente.value = cliente.rua ?? cliente.endereco ?? '';
+    campoNumeroCliente.value = cliente.numero || '';
+    campoBairroCliente.value = cliente.bairro || '';
     document.getElementById('cliente-obs').value = cliente.obs || '';
 
     idEditandoCliente = id;
@@ -766,13 +826,24 @@ function excluirCliente(id) {
 formCliente.addEventListener('submit', function (evento) {
     evento.preventDefault();
 
+    const cep = campoCepCliente.value;
+    const rua = campoRuaCliente.value.trim();
+    const numero = campoNumeroCliente.value.trim();
+    const bairro = campoBairroCliente.value.trim();
+    const endereco = [rua, numero && 'nº ' + numero, bairro, cep && 'CEP ' + cep]
+        .filter(Boolean).join(', ');
+
     const dados = {
         nome: document.getElementById('cliente-nome').value.trim(),
         cpf: document.getElementById('cliente-cpf').value,
         cnpj: document.getElementById('cliente-cnpj').value,
         telefone: document.getElementById('cliente-telefone').value,
         email: document.getElementById('cliente-email').value.trim(),
-        endereco: document.getElementById('cliente-endereco').value.trim(),
+        cep,
+        rua,
+        numero,
+        bairro,
+        endereco,
         obs: document.getElementById('cliente-obs').value.trim()
     };
 
@@ -836,7 +907,7 @@ function acharCliente(nome) {
 }
 
 // Monta as linhas com os dados do cliente para a impressao
-function dadosDoCliente(nome) {
+function dadosDoCliente(nome, incluirEndereco = false) {
     const cliente = acharCliente(nome);
     let html = '<p><strong>Cliente:</strong> ' + esc(nome) + '</p>';
 
@@ -849,6 +920,9 @@ function dadosDoCliente(nome) {
         }
         if (cliente.telefone) {
             html += '<p>' + iconeZap() + '<strong>Telefone/WhatsApp:</strong> ' + esc(cliente.telefone) + '</p>';
+        }
+        if (incluirEndereco && cliente.endereco && cliente.endereco.trim()) {
+            html += '<p><strong>Endereço do cliente:</strong> ' + esc(cliente.endereco) + '</p>';
         }
     }
 
@@ -865,6 +939,7 @@ function criarCarrinho(config) {
     const inputQtd = document.getElementById(config.inputQtd);
     const botaoAdicionar = document.getElementById(config.botaoAdicionar);
     const inputDesconto = document.getElementById(config.inputDesconto);
+    const inputAcrescimo = config.inputAcrescimo ? document.getElementById(config.inputAcrescimo) : null;
     const corpoTabela = document.querySelector('#' + config.tabela + ' tbody');
     const campoTotal = document.getElementById(config.total);
 
@@ -894,7 +969,14 @@ function criarCarrinho(config) {
     };
 
     carrinho.total = function () {
-        return arredondar(carrinho.subtotal() - carrinho.desconto());
+        return arredondar(carrinho.subtotal() - carrinho.desconto() + carrinho.acrescimo());
+    };
+
+    carrinho.acrescimo = function () {
+        const valor = inputAcrescimo?.valueAsNumber;
+        return inputAcrescimo && !inputAcrescimo.disabled && Number.isFinite(valor) && valor > 0
+            ? arredondar(valor)
+            : 0;
     };
 
     carrinho.renderizar = function () {
@@ -1112,6 +1194,7 @@ function criarCarrinho(config) {
     }
 
     inputDesconto.addEventListener('input', carrinho.renderizar);
+    inputAcrescimo?.addEventListener('input', carrinho.renderizar);
 
     return carrinho;
 }
@@ -1120,6 +1203,30 @@ function criarCarrinho(config) {
 // ===== VENDAS =====
 
 const formVenda = document.getElementById('form-venda');
+const clienteVenda = document.getElementById('venda-cliente');
+const pagamentoVenda = document.getElementById('venda-pagamento');
+const campoPrazoVenda = document.getElementById('venda-prazo');
+const vencimentoVenda = document.getElementById('venda-vencimento');
+const campoAcrescimoVenda = document.getElementById('venda-campo-acrescimo');
+const acrescimoVenda = document.getElementById('venda-acrescimo');
+
+function atualizarCamposPrazo() {
+    const aPrazo = pagamentoVenda.value === 'prazo';
+    campoPrazoVenda.hidden = !aPrazo;
+    vencimentoVenda.disabled = !aPrazo;
+    vencimentoVenda.required = aPrazo;
+    vencimentoVenda.min = hojeISO();
+    clienteVenda.required = aPrazo;
+    campoAcrescimoVenda.hidden = !aPrazo;
+    acrescimoVenda.disabled = !aPrazo;
+    acrescimoVenda.required = aPrazo;
+    carrinhoVenda.renderizar();
+}
+
+pagamentoVenda.addEventListener('change', atualizarCamposPrazo);
+formVenda.addEventListener('reset', function () {
+    queueMicrotask(atualizarCamposPrazo);
+});
 const tabelaVendas = document.querySelector('#tabela-vendas tbody');
 const tabelaCanceladas = document.querySelector('#tabela-canceladas tbody');
 
@@ -1141,10 +1248,12 @@ const carrinhoVenda = criarCarrinho({
     inputQtd: 'venda-qtd',
     botaoAdicionar: 'venda-add-item',
     inputDesconto: 'venda-desconto',
+    inputAcrescimo: 'venda-acrescimo',
     tabela: 'tabela-venda-itens',
     total: 'venda-total',
     validarEstoque: true
 });
+atualizarCamposPrazo();
 
 function resumoItens(itens) {
     return itens.map(function (item) {
@@ -1280,6 +1389,17 @@ function mostrarResumoVendas() {
     document.getElementById('resumo-vendas-geral').textContent = moeda(arredondar(totalGeral));
 }
 
+function descreverPagamento(venda) {
+    if (venda.pagamento !== 'prazo') {
+        return nomesPagamento[venda.pagamento] || esc(venda.pagamento);
+    }
+    const vencimento = ' · Vence em ' + esc(formatarData(venda.vencimento));
+    if (venda.cancelada) return 'A prazo' + vencimento;
+    const situacao = venda.recebidoEm ? 'Recebido em ' + formatarDataISO(venda.recebidoEm)
+        : venda.vencimento < hojeISO() ? 'Vencido' : 'Pendente';
+    return 'A prazo' + vencimento + ' · ' + esc(situacao);
+}
+
 function mostrarVendas() {
     tabelaVendas.innerHTML = '';
 
@@ -1302,7 +1422,7 @@ function mostrarVendas() {
             '<td>' + formatarDataHora(venda.data) + '</td>' +
             '<td>' + esc(venda.cliente || 'Consumidor final') + '</td>' +
             '<td>' + esc(resumoItens(venda.itens)) + '</td>' +
-            '<td>' + (nomesPagamento[venda.pagamento] || esc(venda.pagamento)) + '</td>' +
+            '<td>' + descreverPagamento(venda) + '</td>' +
             '<td>' + moeda(venda.total) + '</td>';
 
         const celulaAcoes = document.createElement('td');
@@ -1322,6 +1442,20 @@ function mostrarVendas() {
         });
 
         celulaAcoes.appendChild(botaoImprimir);
+        if (venda.pagamento === 'prazo' && !venda.recebidoEm) {
+            const botaoReceber = document.createElement('button');
+            botaoReceber.type = 'button';
+            botaoReceber.textContent = 'Marcar como recebido';
+            botaoReceber.className = 'btn-ok';
+            botaoReceber.addEventListener('click', function () {
+                if (venda.recebidoEm || !confirm('Confirmar recebimento de ' + moeda(venda.total) +
+                    ' de ' + venda.cliente + '?')) return;
+                venda.recebidoEm = new Date().toISOString();
+                salvarVendas();
+                mostrarVendas();
+            });
+            celulaAcoes.appendChild(botaoReceber);
+        }
         celulaAcoes.appendChild(botaoCancelar);
         linha.appendChild(celulaAcoes);
 
@@ -1333,6 +1467,7 @@ function imprimirVenda(id) {
     const venda = vendas.find(function (item) {
         return item.id === id;
     });
+    if (!venda) return;
 
     let linhas = '';
 
@@ -1347,10 +1482,9 @@ function imprimirVenda(id) {
     });
 
     let corpo =
-        '<h2>Comprovante de venda</h2>' +
-        dadosDoCliente(venda.cliente || 'Consumidor final') +
+        dadosDoCliente(venda.cliente || 'Consumidor final', true) +
         '<p><strong>Data:</strong> ' + formatarDataHora(venda.data) + '</p>' +
-        '<p><strong>Pagamento:</strong> ' + (nomesPagamento[venda.pagamento] || esc(venda.pagamento)) + '</p>' +
+        '<p><strong>Pagamento:</strong> ' + descreverPagamento(venda) + '</p>' +
         '<table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço</th><th>Subtotal</th></tr></thead>' +
         '<tbody>' + linhas + '</tbody></table>';
 
@@ -1358,9 +1492,14 @@ function imprimirVenda(id) {
         corpo += '<p class="total">Desconto: ' + moeda(venda.desconto) + '</p>';
     }
 
+    if (venda.acrescimo > 0) {
+        corpo += '<p class="total">Valor sem acréscimo: ' + moeda(arredondar(venda.total - venda.acrescimo)) + '</p>' +
+            '<p class="total">Acréscimo a prazo: ' + moeda(venda.acrescimo) + '</p>';
+    }
+
     corpo += '<p class="total"><strong>Total: ' + moeda(venda.total) + '</strong></p>';
 
-    abrirImpressao('Venda', corpo);
+    abrirImpressao('Venda', corpo, ['Via da loja', 'Via do cliente']);
 }
 
 function cancelarVenda(id) {
@@ -1468,7 +1607,7 @@ function mostrarCanceladas() {
             '<td>' + formatarDataHora(venda.data) + '</td>' +
             '<td>' + esc(venda.cliente || 'Consumidor final') + '</td>' +
             '<td>' + esc(resumoItens(venda.itens)) + '</td>' +
-            '<td>' + (nomesPagamento[venda.pagamento] || esc(venda.pagamento)) + '</td>' +
+            '<td>' + descreverPagamento(venda) + '</td>' +
             '<td>' + moeda(venda.total) + '</td>' +
             '<td>' + (esc(venda.motivo) || '-') + '</td>';
 
@@ -1478,6 +1617,27 @@ function mostrarCanceladas() {
 
 formVenda.addEventListener('submit', function (evento) {
     evento.preventDefault();
+
+    const pagamento = pagamentoVenda.value;
+    const aPrazo = pagamento === 'prazo';
+    const cliente = clienteVenda.value.trim();
+    if (aPrazo && !acharCliente(cliente)) {
+        alert('Selecione uma pessoa ou empresa cadastrada para vender a prazo.');
+        clienteVenda.focus();
+        return;
+    }
+    if (aPrazo && (!vencimentoVenda.value || vencimentoVenda.value < hojeISO())) {
+        alert('Informe um vencimento a partir de hoje.');
+        atualizarCamposPrazo();
+        vencimentoVenda.focus();
+        return;
+    }
+    const acrescimo = carrinhoVenda.acrescimo();
+    if (aPrazo && (!acrescimoVenda.validity.valid || acrescimo <= 0)) {
+        alert('Informe o valor do acréscimo para vender a prazo.');
+        acrescimoVenda.focus();
+        return;
+    }
 
     if (carrinhoVenda.itens.length === 0) {
         alert('Adicione pelo menos um item à venda.');
@@ -1515,8 +1675,9 @@ formVenda.addEventListener('submit', function (evento) {
     vendas.push({
         id: Date.now(),
         data: new Date().toISOString(),
-        cliente: document.getElementById('venda-cliente').value.trim(),
-        pagamento: document.getElementById('venda-pagamento').value,
+        cliente,
+        pagamento,
+        ...(aPrazo ? { vencimento: vencimentoVenda.value, acrescimo } : {}),
         itens: JSON.parse(JSON.stringify(carrinhoVenda.itens)),
         desconto: carrinhoVenda.desconto(),
         total: carrinhoVenda.total()
