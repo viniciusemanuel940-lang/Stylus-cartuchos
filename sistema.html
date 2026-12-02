@@ -340,8 +340,11 @@
                 <div class="campo">
                     <label for="cliente-cep">CEP</label>
                     <input type="text" id="cliente-cep" inputmode="numeric" autocomplete="postal-code"
-                        placeholder="00000-000" maxlength="9" pattern="[0-9]{5}-[0-9]{3}">
+                        placeholder="00000-000" maxlength="9" pattern="[0-9]{5}-[0-9]{3}"
+                        aria-describedby="cliente-cep-status">
                 </div>
+                <button type="button" id="cliente-consultar-cep" class="btn-secundario"
+                    aria-describedby="cliente-cep-status">Consultar CEP</button>
                 <div class="campo">
                     <label for="cliente-rua">Rua</label>
                     <input type="text" id="cliente-rua" autocomplete="address-line1">
@@ -354,6 +357,7 @@
                     <label for="cliente-bairro">Bairro</label>
                     <input type="text" id="cliente-bairro" autocomplete="address-level3">
                 </div>
+                <small class="campo-largo" id="cliente-cep-status" role="status">A consulta envia apenas o CEP ao ViaCEP.</small>
             </fieldset>
 
             <div class="campo campo-largo">

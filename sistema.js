@@ -708,11 +708,74 @@ const campoCepCliente = document.getElementById('cliente-cep');
 const campoRuaCliente = document.getElementById('cliente-rua');
 const campoNumeroCliente = document.getElementById('cliente-numero');
 const campoBairroCliente = document.getElementById('cliente-bairro');
+const botaoConsultarCep = document.getElementById('cliente-consultar-cep');
+const statusCepCliente = document.getElementById('cliente-cep-status');
+const avisoCepCliente = statusCepCliente.textContent;
+let consultaCepCliente;
+
+function limparConsultaCepCliente() {
+    consultaCepCliente?.abort();
+    consultaCepCliente = null;
+    botaoConsultarCep.disabled = false;
+    statusCepCliente.textContent = avisoCepCliente;
+}
 
 campoCepCliente.addEventListener('input', function () {
+    limparConsultaCepCliente();
     const cep = campoCepCliente.value.replace(/\D/g, '').slice(0, 8);
     campoCepCliente.value = cep.replace(/^(\d{5})(\d)/, '$1-$2');
 });
+
+botaoConsultarCep.addEventListener('click', async function () {
+    const cep = campoCepCliente.value.replace(/\D/g, '');
+    if (cep.length !== 8) {
+        statusCepCliente.textContent = 'Informe os oito dígitos do CEP.';
+        campoCepCliente.focus();
+        return;
+    }
+
+    const consulta = new AbortController();
+    consultaCepCliente = consulta;
+    const tempoLimite = setTimeout(function () { consulta.abort(); }, 8000);
+    const ruaAntes = campoRuaCliente.value;
+    const bairroAntes = campoBairroCliente.value;
+    botaoConsultarCep.disabled = true;
+    statusCepCliente.textContent = 'Consultando CEP…';
+    try {
+        const resposta = await fetch('https://viacep.com.br/ws/' + cep + '/json/', {
+            signal: consulta.signal,
+            referrerPolicy: 'no-referrer'
+        });
+        if (!resposta.ok) throw new Error('Consulta de CEP indisponível');
+        const dados = await resposta.json();
+        if (consultaCepCliente !== consulta) return;
+        if (dados.erro) {
+            statusCepCliente.textContent = 'CEP não encontrado. Confira os dígitos.';
+            return;
+        }
+        if (dados.logradouro && campoRuaCliente.value === ruaAntes) {
+            campoRuaCliente.value = dados.logradouro;
+        }
+        if (dados.bairro && campoBairroCliente.value === bairroAntes) {
+            campoBairroCliente.value = dados.bairro;
+        }
+        statusCepCliente.textContent = dados.logradouro && dados.bairro
+            ? 'CEP encontrado. Confira a rua e o bairro e complete o número.'
+            : 'CEP encontrado. Preencha os dados de endereço que estiverem faltando.';
+    } catch {
+        if (consultaCepCliente === consulta) {
+            statusCepCliente.textContent = 'Consulta indisponível. Você pode preencher o endereço manualmente.';
+        }
+    } finally {
+        clearTimeout(tempoLimite);
+        if (consultaCepCliente === consulta) {
+            consultaCepCliente = null;
+            botaoConsultarCep.disabled = false;
+        }
+    }
+});
+
+formCliente.addEventListener('reset', limparConsultaCepCliente);
 
 aplicarMascaras('cliente-cpf', 'cliente-telefone', 'cliente-cnpj');
 
@@ -792,6 +855,7 @@ function editarCliente(id) {
     document.getElementById('cliente-cnpj').value = cliente.cnpj || '';
     document.getElementById('cliente-telefone').value = cliente.telefone || '';
     document.getElementById('cliente-email').value = cliente.email || '';
+    limparConsultaCepCliente();
     campoCepCliente.value = cliente.cep || '';
     campoRuaCliente.value = cliente.rua ?? cliente.endereco ?? '';
     campoNumeroCliente.value = cliente.numero || '';
