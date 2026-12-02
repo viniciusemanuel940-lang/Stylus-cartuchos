@@ -121,6 +121,7 @@ const nomesCategoria = {
     cartucho: 'Cartucho',
     capinha: 'Capinha',
     pelicula: 'Película',
+    tintas: 'Tintas',
     outros: 'Outros'
 };
 
@@ -316,6 +317,11 @@ botoes.forEach(function (botao) {
 // ===== DADOS GUARDADOS NO NAVEGADOR =====
 
 let produtos = carregar('produtos');
+for (const produto of produtos) {
+    if (typeof produto?.categoria === 'string' && /^tintas?$/i.test(produto.categoria.trim())) {
+        produto.categoria = 'tintas';
+    }
+}
 let clientes = carregar('clientes');
 let vendas = carregar('vendas');
 let orcamentos = carregar('orcamentos');
