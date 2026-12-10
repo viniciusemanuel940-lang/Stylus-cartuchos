@@ -1331,6 +1331,7 @@ const campoPrazoVenda = document.getElementById('venda-prazo');
 const vencimentoVenda = document.getElementById('venda-vencimento');
 const campoAcrescimoVenda = document.getElementById('venda-campo-acrescimo');
 const acrescimoVenda = document.getElementById('venda-acrescimo');
+const finalizarEImprimirVenda = document.getElementById('venda-finalizar-imprimir');
 
 function atualizarCamposPrazo() {
     const aPrazo = pagamentoVenda.value === 'prazo';
@@ -1341,7 +1342,8 @@ function atualizarCamposPrazo() {
     clienteVenda.required = aPrazo;
     campoAcrescimoVenda.hidden = !aPrazo;
     acrescimoVenda.disabled = !aPrazo;
-    acrescimoVenda.required = aPrazo;
+    finalizarEImprimirVenda.hidden = !aPrazo;
+    finalizarEImprimirVenda.disabled = !aPrazo;
     carrinhoVenda.renderizar();
 }
 
@@ -1758,11 +1760,6 @@ formVenda.addEventListener('submit', function (evento) {
         return;
     }
     const acrescimo = carrinhoVenda.acrescimo();
-    if (aPrazo && (!acrescimoVenda.validity.valid || acrescimo <= 0)) {
-        alert('Informe o valor do acréscimo para vender a prazo.');
-        acrescimoVenda.focus();
-        return;
-    }
 
     if (carrinhoVenda.itens.length === 0) {
         alert('Adicione pelo menos um item à venda.');
@@ -1797,7 +1794,7 @@ formVenda.addEventListener('submit', function (evento) {
         produto.estoque -= item.qtd;
     });
 
-    vendas.push({
+    const venda = {
         id: Date.now(),
         data: new Date().toISOString(),
         cliente,
@@ -1806,7 +1803,8 @@ formVenda.addEventListener('submit', function (evento) {
         itens: JSON.parse(JSON.stringify(carrinhoVenda.itens)),
         desconto: carrinhoVenda.desconto(),
         total: carrinhoVenda.total()
-    });
+    };
+    vendas.push(venda);
 
     salvarVendas();
     atualizarTudoProdutos();
@@ -1814,6 +1812,10 @@ formVenda.addEventListener('submit', function (evento) {
 
     formVenda.reset();
     carrinhoVenda.limpar();
+
+    if (evento.submitter === finalizarEImprimirVenda) {
+        imprimirVenda(venda.id);
+    }
 });
 
 
